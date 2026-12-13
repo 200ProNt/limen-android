@@ -1,0 +1,10 @@
+.gradle/
+.idea/
+.kotlin/
+local.properties
+**/build/
+graphify-out/
+*.jks
+*.keystore
+*.p12
+

@@ -1,0 +1,33 @@
+Limen uses the following runtime libraries.
+
+AndroidX Activity, Compose, Material 3, Lifecycle and Room
+Copyright The Android Open Source Project. Apache License 2.0.
+https://android.googlesource.com/platform/frameworks/support/
+
+Kotlin and Kotlin Coroutines
+Copyright JetBrains and contributors. Apache License 2.0.
+https://github.com/JetBrains/kotlin
+https://github.com/Kotlin/kotlinx.coroutines
+
+OkHttp and Okio
+Copyright Square, Inc. and contributors. Apache License 2.0.
+https://square.github.io/okhttp/
+https://square.github.io/okio/
+
+Gson
+Copyright Google and contributors. Apache License 2.0.
+https://github.com/google/gson
+
+Markwon and Prism4j
+Copyright Dimitry Ivanov and contributors. Apache License 2.0.
+https://github.com/noties/Markwon
+https://github.com/noties/Prism4j
+
+CommonMark Java
+Copyright the commonmark-java contributors. BSD 2-Clause License.
+https://github.com/commonmark/commonmark-java
+
+JLaTeXMath Android 0.2.0
+Copyright JLaTeXMath and Android port contributors. GPL version 2 with Classpath Exception.
+https://github.com/noties/jlatexmath-android
+https://repo.maven.apache.org/maven2/ru/noties/jlatexmath-android/0.2.0/

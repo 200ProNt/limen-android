@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.Limen" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">#182521</item>
+        <item name="android:colorAccent">#83D4B5</item>
+    </style>
+</resources>
+
