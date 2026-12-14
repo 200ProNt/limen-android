@@ -13,7 +13,10 @@ import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.EventListener
 import okhttp3.Call
+import java.net.InetSocketAddress
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.MediaType
@@ -60,6 +63,7 @@ data class CompletionRequest(
     val top_p: Double,
     val max_tokens: Int,
     val stream: Boolean = true,
+    val reasoning_effort: String? = null,
     val stream_options: Map<String, Boolean> = mapOf("include_usage" to true),
 )
 
@@ -67,6 +71,43 @@ data class Usage(val prompt: Int?, val completion: Int?, val total: Int?)
 data class Delta(val content: String = "", val reasoning: String = "", val usage: Usage? = null)
 
 class ApiException(val status: Int?, message: String) : IOException(message)
+
+enum class ProbeStage(val label: String) {
+    START("Начинаю проверку"), DNS("Ищу адрес"), CONNECT("Подключаюсь к порту"),
+    TLS("Проверяю HTTPS"), WAIT("Жду ответ API"), READ("Читаю список моделей"), RETRY("Повторяю запрос")
+}
+
+private class ProbeListener(val report: (ProbeStage) -> Unit) : EventListener() {
+    override fun dnsStart(call: Call, domainName: String) = report(ProbeStage.DNS)
+    override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) = report(ProbeStage.CONNECT)
+    override fun secureConnectStart(call: Call) = report(ProbeStage.TLS)
+    override fun requestHeadersEnd(call: Call, request: Request) = report(ProbeStage.WAIT)
+    override fun responseHeadersEnd(call: Call, response: Response) = report(ProbeStage.READ)
+}
+
+fun Endpoint.probeError(stage: ProbeStage, error: Exception): String {
+    if (error is ApiException || error !is IOException) return error.userMessage()
+    val hint = when (stage) {
+        ProbeStage.DNS -> "Не удалось найти компьютер. Проверь имя или введи IP."
+        ProbeStage.TLS -> "Не удалось установить HTTPS. Проверь протокол и сертификат."
+        ProbeStage.WAIT, ProbeStage.READ -> "LM Studio не завершил ответ. Проверь API и загрузку компьютера."
+        else -> {
+            val tail = Regex("""100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+""").matches(host) || host.endsWith(".ts.net", true)
+            "Нет связи с $host:$port. " + if (tail) "Проверь Tailscale на телефоне и ПК, затем сервер LM Studio."
+            else "Проверь сеть, порт и запуск сервера LM Studio."
+        }
+    }
+    return if (error is SocketTimeoutException) "Время ожидания истекло. $hint" else hint
+}
+
+data class ReasoningModes(val options: List<String>, val default: String) {
+    fun effort(choice: String?): String? = when (choice?.takeIf { it in options }) {
+        "off" -> "none"
+        "on" -> "medium"
+        "low", "medium", "high" -> choice
+        else -> null
+    }
+}
 
 class LmStudioApi(
     private val http: OkHttpClient = OkHttpClient.Builder()
@@ -79,22 +120,60 @@ class LmStudioApi(
         .followSslRedirects(false)
         .build(),
 ) {
-    private val probe = http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
+    private val probe = http.newBuilder().eventListenerFactory {
+        it.request().tag(ProbeListener::class.java) ?: EventListener.NONE
+    }.build()
     private val gson = Gson()
 
-    suspend fun models(endpoint: Endpoint, key: String): List<String> {
-        val request = request(endpoint.url("models"), key).get().build()
+    suspend fun models(endpoint: Endpoint, key: String, report: (ProbeStage) -> Unit = {}): List<String> =
+        withTimeoutOrNull(6500) {
+            val request = request(endpoint.url("models"), key).tag(ProbeListener::class.java, ProbeListener(report)).get().build()
+            probeModels(request, report)
+        } ?: throw SocketTimeoutException()
+
+    private suspend fun probeModels(request: Request, report: (ProbeStage) -> Unit): List<String> {
         return try {
             loadModels(request)
         } catch (error: IOException) {
             if (error is ApiException && error.status !in listOf(502, 503, 504)) throw error
-            if (error is SSLException) throw error
+            if (error is SSLException || error is UnknownHostException || error is ConnectException || error is NoRouteToHostException) throw error
+            report(ProbeStage.RETRY)
             delay(550)
             loadModels(request)
         }
     }
 
-    private suspend fun loadModels(request: Request): List<String> = suspendCancellableCoroutine { continuation ->
+    suspend fun reasoningModes(endpoint: Endpoint, key: String): Map<String, ReasoningModes> {
+        val url = endpoint.url("models").newBuilder().encodedPath("/api/v1/models").build()
+        val root = withTimeoutOrNull(3500) { getJson(request(url, key).build()) } ?: return emptyMap()
+        val entries = root.get("models") as? com.google.gson.JsonArray ?: return emptyMap()
+        return buildMap {
+            for (entry in entries) {
+                val model = entry as? JsonObject ?: continue
+                if (model.get("type").string() != "llm") continue
+                val caps = model.get("capabilities") as? JsonObject ?: continue
+                val config = caps.get("reasoning") as? JsonObject ?: continue
+                val allowed = config.get("allowed_options") as? com.google.gson.JsonArray ?: continue
+                val options = allowed.mapNotNull { it.string() }.distinct()
+                    .filter { it in listOf("off", "on", "low", "medium", "high") }
+                val default = config.get("default").string()?.takeIf { it in options } ?: continue
+                val modes = ReasoningModes(options, default)
+                model.get("key").string()?.let { put(it, modes) }
+                (model.get("loaded_instances") as? com.google.gson.JsonArray)?.forEach { instance ->
+                    (instance as? JsonObject)?.get("id").string()?.let { put(it, modes) }
+                }
+            }
+        }
+    }
+
+    private suspend fun loadModels(request: Request): List<String> {
+        val data = getJson(request).get("data") as? com.google.gson.JsonArray
+            ?: throw ApiException(null, "Сервер вернул неожиданный список моделей.")
+        return data.mapNotNull { (it as? JsonObject)?.get("id").string() }
+            .filter { it.isNotBlank() }.distinct()
+    }
+
+    private suspend fun getJson(request: Request): JsonObject = suspendCancellableCoroutine { continuation ->
         val call = probe.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
@@ -104,10 +183,7 @@ class LmStudioApi(
                 try {
                     val models = response.use {
                         checkResponse(it)
-                        val data = parse(it.body?.string().orEmpty()).get("data") as? com.google.gson.JsonArray
-                            ?: throw ApiException(null, "Сервер вернул неожиданный список моделей.")
-                        data.mapNotNull { item -> (item as? JsonObject)?.get("id").string() }
-                            .filter { id -> id.isNotBlank() }.distinct()
+                        parse(it.body?.string().orEmpty())
                     }
                     continuation.resume(models)
                 } catch (error: Exception) {
@@ -228,4 +304,3 @@ fun Throwable.userMessage(): String = when (this) {
     is IOException -> "Подключение прервалось. Проверь сеть и повтори запрос при необходимости."
     else -> "Не удалось выполнить действие."
 }
-

@@ -1,0 +1,40 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:rotation="0">
+        <path android:strokeColor="#8ca5fb" android:strokeWidth="1.55"
+            android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M34.5,34.5h39v39h-39Z"/>
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="5">
+        <path android:strokeColor="#97acfc" android:strokeWidth="1.55"
+            android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M36,36h36v36h-36Z"/>
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="10">
+        <path android:strokeColor="#a2b3fc" android:strokeWidth="1.55"
+            android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M37.5,37.5h33v33h-33Z"/>
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="15">
+        <path android:strokeColor="#adbafd" android:strokeWidth="1.55"
+            android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M39,39h30v30h-30Z"/>
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="20">
+        <path android:strokeColor="#b9c1fd" android:strokeWidth="1.55"
+            android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M40.5,40.5h27v27h-27Z"/>
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="25">
+        <path android:strokeColor="#c4c7fe" android:strokeWidth="1.55"
+            android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M42,42h24v24h-24Z"/>
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="30">
+        <path android:strokeColor="#cfcefe" android:strokeWidth="1.55"
+            android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M43.5,43.5h21v21h-21Z"/>
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="35">
+        <path android:strokeColor="#dad5ff" android:strokeWidth="1.55"
+            android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M45,45h18v18h-18Z"/>
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="40">
+        <path android:strokeColor="#e5dcff" android:strokeWidth="1.55"
+            android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M46.5,46.5h15v15h-15Z"/>
+    </group>
+</vector>

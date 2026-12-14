@@ -22,6 +22,20 @@ enum class Theme(val label: String) {
     SYSTEM("Системная"), LIGHT("Светлая"), DARK("Тёмная"), AMOLED("AMOLED")
 }
 
+enum class Palette(val label: String) {
+    IRIS("Ирис"), PINE("Хвоя"), ROSE("Роза"), SAND("Песок"), SEA("Море")
+}
+
+enum class AppFont(val label: String) {
+    SYSTEM("Системный"), SERIF("Serif"), MONO("Mono")
+}
+
+enum class Voice(val label: String, val instruction: String) {
+    NORMAL("Обычный", ""), BRIEF("Краткий", "Отвечай кратко и по существу."),
+    WARM("Дружеский", "Общайся тепло и непринуждённо, на ты."),
+    TEACH("Наставник", "Объясняй по шагам и приводи понятные примеры.")
+}
+
 data class Settings(
     val host: String = "",
     val port: Int = 1234,
@@ -35,8 +49,14 @@ data class Settings(
     val context: Int = 8192,
     val history: Int = 24,
     val theme: Theme = Theme.SYSTEM,
-    val dynamicColors: Boolean = true,
+    val dynamicColors: Boolean = false,
     val useMemory: Boolean = true,
+    val palette: Palette = Palette.IRIS,
+    val font: AppFont = AppFont.SYSTEM,
+    val voice: Voice = Voice.NORMAL,
+    val motion: Boolean = true,
+    val autoMemory: Boolean = true,
+    val syncLauncherIcon: Boolean = false,
 ) {
     fun endpoint() = Endpoint(host, port, https)
 }
@@ -108,4 +128,3 @@ class SettingsStore(context: Context) {
 
     private companion object { const val KEY_ALIAS = "limen-api-secret-v1" }
 }
-

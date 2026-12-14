@@ -1,5 +1,6 @@
 package app.limen.chat.networking
 
+import app.limen.chat.memory.extractFact
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
@@ -21,5 +22,9 @@ class LiveLmStudioTest {
             ),
         ).toList()
         assertTrue(response.any { it.content.isNotBlank() })
+        val fact = "Я предпочитаю короткие ответы на русском языке"
+        val effort = api.reasoningModes(endpoint, key)[model]?.effort("off")
+        val extracted = api.extractFact(endpoint, key, model, fact, effort)
+        assertTrue(extracted != null && extracted in fact)
     }
 }

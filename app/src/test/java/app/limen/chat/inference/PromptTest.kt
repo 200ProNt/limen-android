@@ -7,6 +7,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PromptTest {
+    @Test fun previousPreferencesKeepTheirValuesAndReceiveAppearanceDefaults() {
+        val old = com.google.gson.Gson().fromJson("""{"name":"Ирис","theme":"AMOLED","useMemory":false}""", Settings::class.java)
+        assertEquals(Settings(name = "Ирис", theme = app.limen.chat.settings.Theme.AMOLED, useMemory = false), old)
+    }
+
     @Test fun assemblesLatestTurnsWithMemoryAndNoReasoning() {
         val history = listOf(
             Message(chatId = 1, role = "user", content = "old user"),
@@ -15,13 +20,14 @@ class PromptTest {
             Message(chatId = 1, role = "assistant", content = "recent answer", reasoning = "hidden"),
         )
         val prompt = composePrompt(
-            Settings(history = 1, systemPrompt = "Special instruction"),
+            Settings(history = 1, systemPrompt = "Special instruction", voice = app.limen.chat.settings.Voice.BRIEF),
             "model", history, "current", listOf(Memory(content = "likes cats")),
         )
         assertEquals(listOf("system", "user", "assistant", "user"), prompt.messages.map { it.role })
         assertEquals(listOf("recent user", "recent answer", "current"), prompt.messages.drop(1).map { it.content })
         assertTrue(prompt.messages.first().content.contains("likes cats"))
         assertTrue(prompt.messages.first().content.contains("Special instruction"))
+        assertTrue(prompt.messages.first().content.contains("кратко и по существу"))
     }
 
     @Test fun skipsOverBudgetMemoryAndCanDisableHistoryAndMemory() {
@@ -35,4 +41,3 @@ class PromptTest {
         assertFalse(privatePrompt.messages.first().content.contains("small fact"))
     }
 }
-

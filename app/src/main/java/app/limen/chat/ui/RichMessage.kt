@@ -149,6 +149,12 @@ internal fun RichMessage(source: String, copy: (String) -> Unit, modifier: Modif
 
 @Composable
 private fun MarkdownText(markwon: Markwon, rendered: Spanned, color: Int, code: Boolean, modifier: Modifier) {
+    val face = when {
+        code -> Typeface.MONOSPACE
+        MaterialTheme.typography.bodyLarge.fontFamily == FontFamily.Serif -> Typeface.SERIF
+        MaterialTheme.typography.bodyLarge.fontFamily == FontFamily.Monospace -> Typeface.MONOSPACE
+        else -> Typeface.DEFAULT
+    }
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -162,8 +168,10 @@ private fun MarkdownText(markwon: Markwon, rendered: Spanned, color: Int, code: 
             }
         },
         update = { view ->
+            view.typeface = face
             view.setTextColor(color)
-            view.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (code) 14f else 16f)
+            view.setLineSpacing(0f, if (code) 1.18f else 1.35f)
+            view.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (code) 14f else 17f)
             if (view.tag !== rendered) {
                 markwon.setParsedMarkdown(view, rendered)
                 view.tag = rendered
@@ -240,4 +248,3 @@ internal fun normalizeMath(markdown: String): String = mathSource.replace(markdo
         else -> "\$\$" + value.drop(1).dropLast(1) + "\$\$"
     }
 }
-

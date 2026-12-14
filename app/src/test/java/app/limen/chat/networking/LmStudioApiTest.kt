@@ -1,5 +1,6 @@
 package app.limen.chat.networking
 
+import app.limen.chat.memory.extractFact
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -35,6 +36,54 @@ class LmStudioApiTest {
     }
 
     @After fun stop() { server.shutdown() }
+
+    @Test fun probeReportsRealStagesAndTimeout() = runBlocking {
+        val stages = java.util.concurrent.CopyOnWriteArrayList<ProbeStage>()
+        server.enqueue(MockResponse().setHeadersDelay(9, TimeUnit.SECONDS).setBody("""{"data":[]}"""))
+        val error = runCatching { api.models(endpoint, "") { stages.add(it) } }.exceptionOrNull()
+        assertTrue(error is SocketTimeoutException)
+        assertTrue(ProbeStage.CONNECT in stages)
+        assertEquals(ProbeStage.WAIT, stages.last())
+        assertEquals(1, server.requestCount)
+        val tail = Endpoint("100.83.1.1", 1235, false)
+        assertTrue(tail.probeError(ProbeStage.CONNECT, SocketTimeoutException()).contains("Tailscale"))
+        assertFalse(tail.probeError(ProbeStage.WAIT, SocketTimeoutException()).contains("Tailscale"))
+    }
+
+    @Test fun reasoningUsesOnlyAdvertisedOptionsAndRecognizesLoadedAliases() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"models":[
+            {"type":"llm","key":"a","loaded_instances":[{"id":"alias"}],
+             "capabilities":{"reasoning":{"allowed_options":["low","medium","high","other"],"default":"medium"}}},
+            {"type":"llm","key":"b","capabilities":{}},
+            {"type":"embedding","key":"c"}
+        ]}"""))
+        val modes = api.reasoningModes(endpoint, "secret")
+        assertEquals("Bearer secret", server.takeRequest().getHeader("Authorization"))
+        assertEquals(setOf("a", "alias"), modes.keys)
+        val levels = modes.getValue("alias")
+        assertEquals(listOf("low", "medium", "high"), levels.options)
+        assertEquals("high", levels.effort("high"))
+        assertNull(levels.effort("on"))
+        assertNull(levels.effort(null))
+        val toggle = ReasoningModes(listOf("off", "on"), "on")
+        assertEquals("medium", toggle.effort("on"))
+        assertEquals("none", toggle.effort("off"))
+    }
+
+    @Test fun memoryOnlyAcceptsDirectQuotesAndSkipsSecrets() = runBlocking {
+        val text = "Мне нравятся тёмные темы"
+        fun fact(value: Int) {
+            val data = com.google.gson.Gson().toJson(mapOf("choices" to listOf(mapOf("delta" to
+                mapOf("content" to """{"index":$value}""")))))
+            server.enqueue(MockResponse().setHeader("Content-Type","text/event-stream").setBody("data: $data\n\ndata: [DONE]\n\n"))
+        }
+        fact(1)
+        assertEquals(text, api.extractFact(endpoint, "", "m", text, "none"))
+        fact(99)
+        assertNull(api.extractFact(endpoint, "", "m", text, null))
+        assertNull(api.extractFact(endpoint, "", "m", "Мой пароль для сайта — тест", null))
+        assertEquals(2, server.requestCount)
+    }
 
     @Test fun listModelsUsesAuthAndDeduplicatesIds() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"data":[{"id":"model-a"},{"id":"model-a"},{"id":"model-b"}]}"""))
@@ -166,4 +215,3 @@ class LmStudioApiTest {
 
     private fun sse(body: String) = MockResponse().setHeader("Content-Type", "text/event-stream").setBody(body)
 }
-

@@ -35,11 +35,24 @@ class Inference(
         key: String,
         model: String,
         turn: Turn,
+        effort: String? = null,
+        projectId: Long? = null,
         onStored: (Long) -> Unit,
     ) {
         require(model.isNotBlank()) { "Выбери модель в верхней панели." }
         settings.endpoint().url("models")
-        val facts = if (settings.useMemory) memory.forPrompt() else emptyList()
+        val scope = if (chatId == null) projectId else dao.chat(chatId)?.projectId
+        val project = scope?.let { checkNotNull(dao.project(it)) { "Проект удалён." } }
+        val facts = if (settings.useMemory) memory.forPrompt(scope) else emptyList()
+        val profile = if (project == null) settings else settings.copy(
+            systemPrompt = "${settings.systemPrompt}\nПроект: ${project.name}\n${project.instructions}".trim()
+        )
+        val question = when (turn) {
+            is Turn.Send -> turn.text
+            is Turn.Edit -> turn.text
+            is Turn.Retry -> dao.transcript(checkNotNull(chatId)).lastOrNull { it.id < turn.assistantId && it.role == "user" }?.content.orEmpty()
+        }
+        val passages = if (project != null) dao.projectContext(project, chatId, question, settings.history) else emptyList()
         lateinit var assistant: Message
         lateinit var prompt: app.limen.chat.networking.CompletionRequest
         var persisted = false
@@ -67,6 +80,7 @@ class Inference(
             withContext(NonCancellable) {
                 database.withTransaction {
                     val chat = chatId?.let { checkNotNull(dao.chat(it)) { "Чат уже удалён." } }
+                    check(chat == null || chat.projectId == scope) { "Чат перемещён. Повтори запрос." }
                     val messages = chat?.let { dao.transcript(it.id) }.orEmpty()
                     val original = when (turn) {
                         is Turn.Send -> null
@@ -84,9 +98,9 @@ class Inference(
                     }.trim()
                     require(input.isNotEmpty()) { "Введи сообщение." }
                     val history = if (original == null) messages else messages.takeWhile { it.id != original.id }
-                    prompt = composePrompt(settings, model, history, input, facts)
+                    prompt = composePrompt(profile, model, history, input, facts, passages).copy(reasoning_effort = effort)
 
-                    val id = chat?.id ?: dao.insertChat(Chat(model = model))
+                    val id = chat?.id ?: dao.insertChat(Chat(model = model, projectId = scope))
                     if (original == null) {
                         dao.insertMessage(Message(chatId = id, role = "user", content = input))
                     } else {
@@ -134,4 +148,3 @@ class Inference(
         }
     }
 }
-
